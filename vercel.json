@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/cves.js": {
+      "maxDuration": 60
+    }
+  }
+}

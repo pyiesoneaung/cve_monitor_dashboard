@@ -1,0 +1,12 @@
+{
+  "name": "cve-monitor-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dynamic CVE dashboard: live Critical/High CVEs from NVD plus CISA KEV, watchlist-focused.",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "start": "npx --yes vercel dev"
+  }
+}

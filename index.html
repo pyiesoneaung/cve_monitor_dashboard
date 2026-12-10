@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CVE Monitor Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121922;
+    --panel-2: #171f2b;
+    --border: #243145;
+    --text: #e6edf3;
+    --muted: #8b9bb4;
+    --accent: #4da3ff;
+    --critical: #ff4d4f;
+    --high: #ff9f2e;
+    --kev: #c678ff;
+    --watch: #2ee6a8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px;
+    border-bottom: 1px solid var(--border); padding-bottom: 16px;
+  }
+  h1 { font-size: 24px; margin: 0; letter-spacing: .5px; }
+  h1 .dot { color: var(--critical); }
+  .updated { color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  button {
+    font: inherit; cursor: pointer; color: var(--text);
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 14px;
+  }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.active { background: var(--accent); color: #06121f; border-color: var(--accent); font-weight: 700; }
+
+  .tiles {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0;
+  }
+  .tile {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 16px;
+  }
+  .tile .num { font-size: 30px; font-weight: 700; line-height: 1.1; }
+  .tile .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  .tile.critical .num { color: var(--critical); }
+  .tile.high .num { color: var(--high); }
+  .tile.kev .num { color: var(--kev); }
+  .tile.watchlist .num { color: var(--watch); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+  .chip {
+    font-size: 12px; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 999px; padding: 2px 10px; background: var(--panel);
+  }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px;
+  }
+  .controls input[type="search"] {
+    font: inherit; flex: 1; min-width: 180px; color: var(--text);
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 12px;
+  }
+  .controls input[type="search"]::placeholder { color: var(--muted); }
+
+  .warning {
+    border: 1px solid var(--high); color: var(--high);
+    background: rgba(255, 159, 46, .08);
+    border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px;
+  }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-left: 4px solid var(--border); border-radius: 8px; padding: 16px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .card.critical { border-left-color: var(--critical); }
+  .card.high { border-left-color: var(--high); }
+  .card.kev-sev { border-left-color: var(--kev); }
+  .card .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .card a.cve { color: var(--accent); font-weight: 700; text-decoration: none; word-break: break-all; }
+  .card a.cve:hover { text-decoration: underline; }
+  .badge {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
+    border-radius: 4px; padding: 2px 8px; color: #0b0f14;
+  }
+  .badge.critical { background: var(--critical); }
+  .badge.high { background: var(--high); }
+  .badge.kev-sev { background: var(--kev); }
+  .badge.kev-flag { background: transparent; color: var(--kev); border: 1px solid var(--kev); }
+  .product { font-weight: 700; }
+  .desc { color: var(--muted); font-size: 14px; flex: 1; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag {
+    font-size: 11px; color: var(--watch); border: 1px solid var(--watch);
+    border-radius: 999px; padding: 1px 8px;
+  }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: 12px; }
+  .meta a { color: var(--accent); text-decoration: none; }
+  .meta a:hover { text-decoration: underline; }
+
+  .state {
+    text-align: center; color: var(--muted); padding: 64px 16px;
+    border: 1px dashed var(--border); border-radius: 8px;
+  }
+  .state .big { font-size: 18px; color: var(--text); margin-bottom: 8px; }
+  .spinner {
+    width: 34px; height: 34px; margin: 0 auto 16px;
+    border: 3px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); padding-top: 16px; }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @media (max-width: 720px) {
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .tile:first-child { grid-column: span 2; }
+    .cards { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="dot">●</span> CVE Monitor Dashboard</h1>
+    <span class="updated" id="updated">Loading live data…</span>
+    <span class="spacer"></span>
+    <button id="refresh" type="button">↻ Refresh</button>
+  </header>
+
+  <section class="tiles" aria-label="Summary counts">
+    <div class="tile"><div class="num" id="count-total">–</div><div class="label">Total</div></div>
+    <div class="tile critical"><div class="num" id="count-critical">–</div><div class="label">Critical</div></div>
+    <div class="tile high"><div class="num" id="count-high">–</div><div class="label">High</div></div>
+    <div class="tile kev"><div class="num" id="count-kev">–</div><div class="label">KEV</div></div>
+    <div class="tile watchlist"><div class="num" id="count-watchlist">–</div><div class="label">Watchlist</div></div>
+  </section>
+
+  <div class="chips" id="watchlist-chips" aria-label="Watchlist terms"></div>
+
+  <div class="controls">
+    <button type="button" data-filter="all" class="active">All</button>
+    <button type="button" data-filter="critical">Critical</button>
+    <button type="button" data-filter="high">High</button>
+    <button type="button" data-filter="kev">KEV only</button>
+    <button type="button" data-filter="watchlist">Watchlist only</button>
+    <input type="search" id="search" placeholder="Search CVE ID, product, description…" aria-label="Search CVEs">
+  </div>
+
+  <div id="warnings"></div>
+  <main id="content">
+    <div class="state"><div class="spinner"></div><div class="big">Fetching live CVE data…</div>
+    <div>Querying NVD (last 48 hours) and the CISA KEV catalog.</div></div>
+  </main>
+
+  <footer>
+    Live data from the <a href="https://nvd.nist.gov/" target="_blank" rel="noopener">National Vulnerability Database</a>
+    (Critical/High published in the last 48 hours) and the
+    <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener">CISA Known Exploited Vulnerabilities</a>
+    catalog (added in the last 7 days). KEV = known to be exploited in the wild — patch those first.
+    Data is fetched fresh on every load (edge-cached up to 15 minutes); nothing is baked into this page.
+  </footer>
+</div>
+
+<script>
+'use strict';
+
+var WATCHLIST_TERMS = [
+  'Kubernetes', 'EKS', 'AWS', 'Amazon', 'Azure', 'Google Cloud', 'GCP',
+  'Terraform', 'Docker', 'MongoDB', 'ServiceNow', 'Linux kernel',
+  'OpenSSL', 'NGINX', 'PostgreSQL', 'Redis', 'GitLab', 'Jenkins'
+];
+
+var state = { items: [], filter: 'all', query: '' };
+
+function esc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeUrl(url) {
+  return /^https?:\/\//i.test(String(url || '')) ? url : null;
+}
+
+function formatDate(value) {
+  if (!value) return 'date unknown';
+  var d = new Date(value);
+  if (isNaN(d.getTime())) return esc(value);
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function renderChips() {
+  document.getElementById('watchlist-chips').innerHTML =
+    WATCHLIST_TERMS.map(function (term) {
+      return '<span class="chip">' + esc(term) + '</span>';
+    }).join('');
+}
+
+function setCounts(counts) {
+  document.getElementById('count-total').textContent = counts.total;
+  document.getElementById('count-critical').textContent = counts.critical;
+  document.getElementById('count-high').textContent = counts.high;
+  document.getElementById('count-kev').textContent = counts.kev;
+  document.getElementById('count-watchlist').textContent = counts.watchlist;
+}
+
+function severityClass(item) {
+  if (item.severity === 'Critical') return 'critical';
+  if (item.severity === 'High') return 'high';
+  return 'kev-sev';
+}
+
+function cardHtml(item) {
+  var cls = severityClass(item);
+  var scoreLabel = item.score == null ? 'KEV' : item.severity + ' ' + Number(item.score).toFixed(1);
+  var fix = safeUrl(item.fix);
+  var tags = (item.watchlist || []).map(function (term) {
+    return '<span class="tag">' + esc(term) + '</span>';
+  }).join('');
+  var kevBadge = item.kev ? '<span class="badge kev-flag">KEV · exploited</span>' : '';
+  var meta = '<span>Published ' + formatDate(item.published) + '</span>';
+  if (item.kev && item.kevDateAdded) {
+    meta += '<span>KEV added ' + formatDate(item.kevDateAdded) + '</span>';
+  }
+  if (fix) {
+    meta += '<a href="' + esc(fix) + '" target="_blank" rel="noopener">Fix / advisory ↗</a>';
+  }
+  return '<article class="card ' + cls + '">' +
+    '<div class="top">' +
+      '<a class="cve" href="' + esc(safeUrl(item.nvdUrl) || '#') + '" target="_blank" rel="noopener">' + esc(item.id) + '</a>' +
+      '<span class="badge ' + cls + '">' + esc(scoreLabel) + '</span>' + kevBadge +
+    '</div>' +
+    '<div class="product">' + esc(item.product || '') + '</div>' +
+    '<p class="desc">' + esc(item.description || '') + '</p>' +
+    (tags ? '<div class="tags">' + tags + '</div>' : '') +
+    '<div class="meta">' + meta + '</div>' +
+  '</article>';
+}
+
+function visibleItems() {
+  var q = state.query.trim().toLowerCase();
+  return state.items.filter(function (item) {
+    if (state.filter === 'critical' && item.severity !== 'Critical') return false;
+    if (state.filter === 'high' && item.severity !== 'High') return false;
+    if (state.filter === 'kev' && !item.kev) return false;
+    if (state.filter === 'watchlist' && !(item.watchlist && item.watchlist.length)) return false;
+    if (q) {
+      var haystack = (item.id + ' ' + (item.product || '') + ' ' + (item.description || '') +
+        ' ' + (item.watchlist || []).join(' ')).toLowerCase();
+      if (haystack.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+}
+
+function render() {
+  var content = document.getElementById('content');
+  var items = visibleItems();
+  if (!state.items.length) {
+    content.innerHTML = '<div class="state"><div class="big">No Critical or High CVEs right now</div>' +
+      '<div>Nothing matching in the last 48 hours, and no new KEV entries this week. Check back later.</div></div>';
+    return;
+  }
+  if (!items.length) {
+    content.innerHTML = '<div class="state"><div class="big">No matches</div>' +
+      '<div>No CVEs match the current filter and search.</div></div>';
+    return;
+  }
+  content.innerHTML = '<div class="cards">' + items.map(cardHtml).join('') + '</div>';
+}
+
+function renderWarnings(warnings) {
+  var box = document.getElementById('warnings');
+  if (!warnings || !warnings.length) { box.innerHTML = ''; return; }
+  box.innerHTML = warnings.map(function (w) {
+    return '<div class="warning">⚠ ' + esc(w) + '</div>';
+  }).join('');
+}
+
+function renderError(message) {
+  document.getElementById('content').innerHTML =
+    '<div class="state"><div class="big">Could not load CVE data</div>' +
+    '<div>' + esc(message) + '</div>' +
+    '<p><button type="button" id="retry">Retry</button></p></div>';
+  document.getElementById('retry').addEventListener('click', load);
+}
+
+function load() {
+  var refreshBtn = document.getElementById('refresh');
+  refreshBtn.disabled = true;
+  fetch('/api/cves', { headers: { 'Accept': 'application/json' } })
+    .then(function (res) {
+      if (!res.ok) throw new Error('API returned HTTP ' + res.status);
+      return res.json();
+    })
+    .then(function (data) {
+      state.items = Array.isArray(data.items) ? data.items : [];
+      setCounts(data.counts || { total: 0, critical: 0, high: 0, kev: 0, watchlist: 0 });
+      renderWarnings(data.warnings);
+      var when = data.generatedAt ? new Date(data.generatedAt) : null;
+      document.getElementById('updated').textContent =
+        'Last updated ' + (when && !isNaN(when.getTime()) ? when.toLocaleString() : 'just now') +
+        ' · Critical/High, last ' + (data.windowHours || 48) + 'h + KEV (7d)';
+      render();
+    })
+    .catch(function (err) {
+      document.getElementById('updated').textContent = 'Update failed';
+      renderError(err && err.message ? err.message : 'Network error');
+    })
+    .then(function () { refreshBtn.disabled = false; });
+}
+
+document.querySelectorAll('[data-filter]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('[data-filter]').forEach(function (b) {
+      b.classList.toggle('active', b === btn);
+    });
+    state.filter = btn.getAttribute('data-filter');
+    render();
+  });
+});
+
+document.getElementById('search').addEventListener('input', function (event) {
+  state.query = event.target.value;
+  render();
+});
+
+document.getElementById('refresh').addEventListener('click', load);
+
+renderChips();
+load();
+</script>
+</body>
+</html>
