@@ -304,14 +304,26 @@ function renderError(message) {
   document.getElementById('retry').addEventListener('click', load);
 }
 
-function load() {
-  var refreshBtn = document.getElementById('refresh');
-  refreshBtn.disabled = true;
-  fetch('/api/cves', { headers: { 'Accept': 'application/json' } })
+function fetchData(attempt) {
+  return fetch('/api/cves', { headers: { 'Accept': 'application/json' } })
     .then(function (res) {
       if (!res.ok) throw new Error('API returned HTTP ' + res.status);
       return res.json();
     })
+    .catch(function (err) {
+      if (attempt >= 3) throw err;
+      document.getElementById('updated').textContent =
+        'Loading… (retry ' + attempt + ' of 3 — NVD can be slow)';
+      return new Promise(function (resolve) { setTimeout(resolve, 2000 * attempt); })
+        .then(function () { return fetchData(attempt + 1); });
+    });
+}
+
+function load() {
+  var refreshBtn = document.getElementById('refresh');
+  refreshBtn.disabled = true;
+  document.getElementById('updated').textContent = 'Loading live CVE data…';
+  fetchData(1)
     .then(function (data) {
       state.items = Array.isArray(data.items) ? data.items : [];
       setCounts(data.counts || { total: 0, critical: 0, high: 0, kev: 0, watchlist: 0 });

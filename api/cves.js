@@ -21,7 +21,23 @@ const NVD_URL = 'https://services.nvd.nist.gov/rest/json/cves/2.0';
 const WINDOW_HOURS = 48;
 const KEV_WINDOW_DAYS = 7;
 const MAX_ITEMS = 60;
-const FETCH_TIMEOUT_MS = 20000;
+const FETCH_TIMEOUT_MS = 25000;
+
+// NVD is intermittently slow/down; one retry absorbs most aborts.
+async function fetchJsonWithRetry(url, attempts) {
+  let lastError;
+  for (let i = 0; i < (attempts || 2); i++) {
+    try {
+      return await fetchJson(url);
+    } catch (err) {
+      lastError = err;
+      if (i + 1 < (attempts || 2)) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+    }
+  }
+  throw lastError;
+}
 
 const WATCHLIST = [
   'Kubernetes',
@@ -162,8 +178,8 @@ async function getCveData(now) {
   const generatedAt = now.toISOString();
 
   const [kevResult, nvdResult] = await Promise.allSettled([
-    fetchJson(KEV_URL),
-    fetchJson(nvdWindowUrl(now)),
+    fetchJsonWithRetry(KEV_URL),
+    fetchJsonWithRetry(nvdWindowUrl(now)),
   ]);
 
   // --- CISA KEV: entries added in the last 7 days ---
@@ -274,9 +290,15 @@ module.exports = async function handler(req, res) {
     const data = await getCveData(new Date());
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    // Degraded responses (a feed was down) cache only briefly so the
+    // dashboard self-heals on the next load instead of serving KEV-only
+    // data for 15 minutes.
+    const degraded = data.warnings && data.warnings.length > 0;
     res.setHeader(
       'Cache-Control',
-      'public, s-maxage=900, stale-while-revalidate=3600'
+      degraded
+        ? 'public, s-maxage=60, stale-while-revalidate=300'
+        : 'public, s-maxage=900, stale-while-revalidate=3600'
     );
     res.end(JSON.stringify(data));
   } catch (err) {
